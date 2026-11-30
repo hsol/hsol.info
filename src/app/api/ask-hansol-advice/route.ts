@@ -141,7 +141,7 @@ async function adviseWithAnthropic(systemPrompt: string, issue: string): Promise
 
   const text = await chatText({
     system: systemPrompt,
-    maxOutputTokens: 1_300,
+    maxOutputTokens: 4_000, // opus-5.5 는 추론 토큰도 이 상한에서 쓴다. 1_300 이면 답변이 잘렸다(2026-11-16~)
     messages: [{ role: "user", content: userBlock }],
   });
   return text ? normalizeAskAnswerPlainText(text) : null;
