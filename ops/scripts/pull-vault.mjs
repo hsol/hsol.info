@@ -47,9 +47,9 @@ try {
       for (const src of wsSources()) {
         const local = path.join(staging, src);
         if (src.endsWith("/")) {
-          await od.rclone(["copy", `od:${src.replace(/\/$/, "")}`, local, ...rcloneFilterArgs(src), ...COMMON]);
+          await od.rclone(["copy", await od.remote(src.replace(/\/$/, "")), local, ...rcloneFilterArgs(src), ...COMMON]);
         } else {
-          await od.rclone(["copyto", `od:${src}`, local, ...COMMON]).catch(() => null);
+          await od.rclone(["copyto", await od.remote(src), local, ...COMMON]).catch(() => null);
         }
       }
       for (const rel of await walk(staging)) {

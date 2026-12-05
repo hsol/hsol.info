@@ -72,7 +72,7 @@ const hashOf = (item) => item.Hashes?.quickxor ?? item.Hashes?.QuickXorHash ?? `
 
 /** OneDrive 트리를 { rel(NFC) -> hash } 로. */
 async function listHashes(od, root) {
-  const raw = await od.rclone(["lsjson", "-R", "--files-only", "--hash", "--hash-type", "QuickXorHash", `od:${root}`]);
+  const raw = await od.rclone(["lsjson", "-R", "--files-only", "--hash", "--hash-type", "QuickXorHash", await od.remote(root)]);
   const out = {};
   for (const item of JSON.parse(raw)) out[item.Path.normalize("NFC")] = hashOf(item);
   return out;
@@ -84,7 +84,7 @@ async function listVault(od) {
   const out = {};
   for (const src of wsSources()) {
     const isDir = src.endsWith("/");
-    const target = `od:${isDir ? src.replace(/\/$/, "") : src}`;
+    const target = await od.remote(isDir ? src.replace(/\/$/, "") : src);
     const raw = await od
       .rclone(["lsjson", ...(isDir ? ["-R"] : []), ...rcloneFilterArgs(src), "--files-only", "--hash", "--hash-type", "QuickXorHash", target])
       .catch((e) => {
@@ -111,7 +111,7 @@ async function syncArticles(od) {
       : `${VAULT_ROOT}/${ARTICLES_REL.replace(/\/$/, "")}`;
   const local = await mkdtemp(path.join(os.tmpdir(), "articles-"));
   try {
-    await od.rclone(["copy", `od:${odDir}`, local, "--exclude", ".*", "--max-depth", "1"]);
+    await od.rclone(["copy", await od.remote(odDir), local, "--exclude", ".*", "--max-depth", "1"]);
     // ws 의 뉴스룸/ 에는 기사가 아닌 노트(뉴스룸-기자.md 등)도 산다. 논리 경로가 기사 폴더인 것만 남긴다.
     if (LAYOUT === "ws") {
       for (const n of await readdir(local)) {
@@ -133,7 +133,7 @@ async function syncArticles(od) {
     if (DRY_RUN) return written;
     for (const n of names) {
       if (sha1(await readFile(path.join(local, n))) === before.get(n)) continue;
-      await od.rclone(["copyto", path.join(local, n), `od:${odDir}/${n}`]);
+      await od.rclone(["copyto", path.join(local, n), await od.remote(`${odDir}/${n}`)]);
       console.log(`[기사] dbId 역기록 -> OneDrive: ${n}`);
       written.push(`${ARTICLES_REL}${n}`.normalize("NFC"));
     }
