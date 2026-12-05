@@ -156,7 +156,13 @@ export function rcloneFilterArgs(src) {
   if (!s.endsWith("/")) return [];
   if (NON_MD_PASS_PREFIXES.some((x) => s.startsWith(x))) return [];
   const args = [];
-  for (const x of NON_MD_PASS_PREFIXES) if (x.startsWith(s) && x !== s) args.push("--filter", `+ /${x.slice(s.length)}**`);
+  // rclone 필터 글롭은 이름을 바이트로 맞춘다. 서버 폴더가 NFD(맥에서 만든 이름)일 수 있어 두 형태를 다 넣는다
+  // (프로젝트/hsol-info/생성물/ 이 NFD 라 생성물을 못 받아 원페이저 재생성이 건너뛰어졌다).
+  for (const x of NON_MD_PASS_PREFIXES) {
+    if (!x.startsWith(s) || x === s) continue;
+    const rest = x.slice(s.length);
+    for (const v of new Set([rest.normalize("NFC"), rest.normalize("NFD")])) args.push("--filter", `+ /${v}**`);
+  }
   args.push("--filter", "+ *.md", "--filter", "+ *.MD", "--filter", "- *");
   return args;
 }
