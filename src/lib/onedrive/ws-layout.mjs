@@ -112,6 +112,8 @@ const NON_VAULT_PREFIXES = [
  */
 export const NON_MD_PASS_PREFIXES = ["프로젝트/hsol-info/생성물/", "원천/", "assets/"];
 
+const TOP_FOLDER_NOTE = /^([^/]+)\/\1\.md$/i;
+
 const isMd = (p) => p.toLowerCase().endsWith(".md");
 
 /** ws 실제 경로 -> 논리 경로. vault 와 무관한 경로(사진/, 문서/, memory 의 다른 노트, 개념 폴더의 원본 파일 등)면 null. */
@@ -119,6 +121,9 @@ export function toLegacy(wsPath) {
   const p = nfc(wsPath);
   for (const [l, w] of FILE_RULES) if (p === w) return l;
   if (NON_VAULT_PREFIXES.some((x) => p.startsWith(x))) return null;
+  // 최상위 개념 폴더의 자기 이름 노트(뉴스룸/뉴스룸.md, 사건/사건.md ...)는 폴더 개념을 설명하는 워크스페이스 노트다.
+  // 옛 vault 에 없던 것이고 객체(기사, 사건, 인물)가 아니다. 2026-11-21 재정리 때 생겼다.
+  if (TOP_FOLDER_NOTE.test(p)) return null;
   if (!isMd(p) && !NON_MD_PASS_PREFIXES.some((x) => p.startsWith(x))) return null;
   const aw = p.match(ACTION_LOG_WS);
   if (aw) return `vault/action-log/${aw[2]}/${aw[1]}`;
