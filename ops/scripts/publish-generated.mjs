@@ -76,7 +76,7 @@ uploads.push([refPath, `${OD_VIEWS}/hsol-info-parent-ref.json`]);
 const od = await openOneDrive();
 try {
   for (const [src, dest] of uploads) {
-    await od.rclone(["copyto", src, `od:${dest}`]);
+    await od.rclone(["copyto", src, await od.remote(dest)]);
     console.log(`uploaded od:${dest}`);
   }
 } finally {

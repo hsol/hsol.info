@@ -35,6 +35,37 @@ export async function openOneDrive() {
     return stdout;
   }
 
+  // OneDrive 는 이름의 유니코드 정규화를 구분한다. 맥에서 만든 폴더는 NFD(자모 분리)로 올라가기도 해서
+  // (2026-11-21 개념 폴더 재정리 때 사건/, 인물/, 조직/, 프로젝트/ 등이 NFD 로 다시 생겼다) 코드가 쓰는 NFC 경로로는
+  // "directory not found" 가 난다. resolve() 가 경로를 한 칸씩 부모 목록과 NFC 로 맞춰 서버의 실제 이름으로 바꾼다.
+  // 없는 칸부터는 받은 그대로 둔다(새로 만들 경로).
+  const listCache = new Map();
+  async function childNames(parent) {
+    if (!listCache.has(parent)) {
+      const p = rclone(["lsjson", "--max-depth", "1", "--no-modtime", "--no-mimetype", `od:${parent}`])
+        .then((raw) => JSON.parse(raw).map((i) => i.Name))
+        .catch(() => null);
+      listCache.set(parent, p);
+    }
+    return listCache.get(parent);
+  }
+  async function resolve(odPath) {
+    const segs = odPath.split("/").filter(Boolean);
+    const out = [];
+    for (let i = 0; i < segs.length; i++) {
+      const names = await childNames(out.join("/"));
+      const want = segs[i].normalize("NFC");
+      const hit = names?.find((n) => n === segs[i]) ?? names?.find((n) => n.normalize("NFC") === want);
+      if (!hit) return [...out, ...segs.slice(i)].join("/");
+      out.push(hit);
+    }
+    return out.join("/");
+  }
+  /** rclone 인자로 쓸 `od:<서버 실제 경로>`. */
+  async function remote(odPath) {
+    return `od:${await resolve(odPath)}`;
+  }
+
   async function close() {
     try {
       const text = await readFile(conf, "utf8").catch(() => "");
@@ -49,5 +80,5 @@ export async function openOneDrive() {
     }
   }
 
-  return { conf, sql, rclone, close };
+  return { conf, sql, rclone, resolve, remote, close };
 }

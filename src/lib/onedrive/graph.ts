@@ -174,16 +174,69 @@ function pathVariants(relPath: string): string[] {
   return nfc === nfd ? [nfc] : [nfc, nfd];
 }
 
+/** 폴더 자식 이름 목록(10분 캐시). 폴더가 없으면 null. */
+const childrenCache = new Map<string, { names: string[] | null; expiresAt: number }>();
+const CHILDREN_CACHE_TTL_MS = 10 * 60 * 1000;
+async function childNames(folderPath: string): Promise<string[] | null> {
+  const now = Date.now();
+  const hit = childrenCache.get(folderPath);
+  if (hit && hit.expiresAt > now) return hit.names;
+  const base = folderPath
+    ? `${itemUrl(folderPath)}:/children`
+    : `${GRAPH}/drives/${encodeURIComponent(env("ONEDRIVE_DRIVE_ID"))}/root/children`;
+  let url: string | null = `${base}?$select=name&$top=999`;
+  let names: string[] | null = [];
+  while (url) {
+    const res = await graphFetch(url);
+    if (res.status === 404) {
+      names = null;
+      break;
+    }
+    if (!res.ok) throw new Error(`OneDrive 목록 실패 ${folderPath}: HTTP ${res.status}`);
+    const body = (await res.json()) as { value: { name: string }[]; "@odata.nextLink"?: string };
+    names!.push(...body.value.map((v) => v.name));
+    url = body["@odata.nextLink"] ?? null;
+  }
+  childrenCache.set(folderPath, { names, expiresAt: now + CHILDREN_CACHE_TTL_MS });
+  return names;
+}
+
+/**
+ * 칸마다 NFC/NFD 가 다를 수 있다(맥에서 만든 폴더는 NFD 로 올라가기도 한다. 2026-11-21 재정리 때 프로젝트/, 인물/ 등).
+ * 경로 전체를 한 형태로 바꿔 보는 pathVariants 로 못 찾으면, 부모 목록과 NFC 로 맞춰 한 칸씩 실제 이름을 찾는다.
+ */
+async function resolveBySegments(drivePath: string): Promise<string | null> {
+  const segs = drivePath.split("/").filter(Boolean);
+  const out: string[] = [];
+  for (const seg of segs) {
+    const names = await childNames(out.join("/"));
+    const want = seg.normalize("NFC");
+    const hit = names?.find((n) => n.normalize("NFC") === want);
+    if (!hit) return null;
+    out.push(hit);
+  }
+  return out.join("/");
+}
+
+async function fetchFileItem(p: string, relPath: string): Promise<DriveItem | null> {
+  const res = await graphFetch(itemUrl(p));
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`OneDrive 조회 실패 ${relPath}: HTTP ${res.status}`);
+  const item = (await res.json()) as DriveItem;
+  return item.folder ? null : item;
+}
+
 /** 파일 메타데이터(다운로드 URL 포함). 레이아웃 후보를 차례로 본다. 어디에도 없거나 폴더면 null. */
 export async function getItem(relPath: string): Promise<DriveItem | null> {
   for (const drivePath of candidates(relPath) as string[]) {
     for (const p of pathVariants(drivePath)) {
-      const res = await graphFetch(itemUrl(p));
-      if (res.status === 404) continue;
-      if (!res.ok) throw new Error(`OneDrive 조회 실패 ${relPath}: HTTP ${res.status}`);
-      const item = (await res.json()) as DriveItem;
-      if (item.folder) continue;
-      return item;
+      const item = await fetchFileItem(p, relPath);
+      if (item) return item;
+    }
+    const resolved = await resolveBySegments(drivePath);
+    if (resolved && !pathVariants(drivePath).includes(resolved)) {
+      const item = await fetchFileItem(resolved, relPath);
+      if (item) return item;
     }
   }
   return null;
