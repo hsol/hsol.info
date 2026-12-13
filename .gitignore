@@ -14,3 +14,7 @@ generated/
 
 # vault 콘텐츠 정본은 OneDrive hsol-info-blob 폴더. CI 는 rclone 으로 OneDrive 에서 받고, 로컬은 OneDrive 를 가리키는 링크 폴더를 둔다.
 /hsol-info-blob
+
+# 로컬 전용 산출물: 뉴스룸 감시 로컬 캐시, 옮겨 둔 옛 .next 빌드
+/.newsroom-watch-local/
+/.next-stale-*/

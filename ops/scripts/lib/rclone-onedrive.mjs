@@ -35,6 +35,33 @@ export async function openOneDrive() {
     return stdout;
   }
 
+  // OneDrive 경로 조회는 유니코드 정규화를 구분한다. 맥에서 만든 이름은 NFD, 코드의 경로는 NFC 라서
+  // `od:사건` 처럼 넘기면 실제 폴더가 NFD 일 때 directory not found 가 난다. 구간마다 부모 목록에서 실제 이름을 찾는다.
+  const listings = new Map();
+  function names(dir) {
+    if (!listings.has(dir)) {
+      listings.set(
+        dir,
+        rclone(["lsf", "--max-depth", "1", `od:${dir}`]).then(
+          (out) => out.split("\n").filter(Boolean).map((n) => n.replace(/\/$/, "")),
+          () => [],
+        ),
+      );
+    }
+    return listings.get(dir);
+  }
+
+  /** 논리 경로를 OneDrive 에 실제로 있는 이름 형태(NFC/NFD)로. 못 찾은 구간은 그대로 둔다. 끝의 '/' 는 유지한다. */
+  async function resolve(p) {
+    const out = [];
+    for (const seg of p.split("/").filter(Boolean)) {
+      const want = seg.normalize("NFC");
+      const hit = (await names(out.join("/"))).find((n) => n.normalize("NFC") === want);
+      out.push(hit ?? seg);
+    }
+    return out.join("/") + (p.endsWith("/") ? "/" : "");
+  }
+
   async function close() {
     try {
       const text = await readFile(conf, "utf8").catch(() => "");
@@ -49,5 +76,5 @@ export async function openOneDrive() {
     }
   }
 
-  return { conf, sql, rclone, close };
+  return { conf, sql, rclone, resolve, close };
 }

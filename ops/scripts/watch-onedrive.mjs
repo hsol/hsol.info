@@ -84,7 +84,7 @@ async function listVault(od) {
   const out = {};
   for (const src of wsSources()) {
     const isDir = src.endsWith("/");
-    const target = `od:${isDir ? src.replace(/\/$/, "") : src}`;
+    const target = `od:${(await od.resolve(src)).replace(/\/$/, "")}`;
     const raw = await od
       .rclone(["lsjson", ...(isDir ? ["-R"] : []), ...rcloneFilterArgs(src), "--files-only", "--hash", "--hash-type", "QuickXorHash", target])
       .catch((e) => {
@@ -105,10 +105,11 @@ async function listVault(od) {
 
 /** 기사 원본을 받아 Neon 에 반영하고, dbId 가 새로 붙은 파일을 OneDrive 에 되쓴다. 되쓴 파일 목록을 돌려준다. */
 async function syncArticles(od) {
-  const odDir =
+  const odDir = await od.resolve(
     LAYOUT === "ws"
       ? toWs(`vault/${ARTICLES_REL}`).replace(/\/$/, "")
-      : `${VAULT_ROOT}/${ARTICLES_REL.replace(/\/$/, "")}`;
+      : `${VAULT_ROOT}/${ARTICLES_REL.replace(/\/$/, "")}`,
+  );
   const local = await mkdtemp(path.join(os.tmpdir(), "articles-"));
   try {
     await od.rclone(["copy", `od:${odDir}`, local, "--exclude", ".*", "--max-depth", "1"]);
