@@ -58,7 +58,9 @@ test("개념 폴더의 원본(비-md)은 사이트 콘텐츠가 아니다. 생�
 test("rclone 필터: 개념 폴더 소스는 md 와 예외 위치만, 예외 위치 소스와 파일 소스는 필터 없음", () => {
   assert.deepEqual(rcloneFilterArgs("조직/"), ["--filter", "+ *.md", "--filter", "+ *.MD", "--filter", "- *"]);
   assert.deepEqual(rcloneFilterArgs("프로젝트/"), [
-    "--filter", "+ /hsol-info/생성물/**", "--filter", "+ *.md", "--filter", "+ *.MD", "--filter", "- *",
+    "--filter", "+ /hsol-info/생성물/**",
+    "--filter", `+ /${"hsol-info/생성물/".normalize("NFD")}**`,
+    "--filter", "+ *.md", "--filter", "+ *.MD", "--filter", "- *",
   ]);
   assert.deepEqual(rcloneFilterArgs("원천/블로그/"), []);
   assert.deepEqual(rcloneFilterArgs("assets/"), []);
@@ -73,5 +75,13 @@ test("폴더형 객체는 경로 그대로(깊이 탐색은 사이트 쪽이 한
   assert.equal(toLegacy("조직/RIDI/면접질문_백업.xlsx"), null);
   assert.equal(toLegacy("조직/AWS.md"), "vault/objects/organizations/AWS.md");
   // 고정 경로로 읽는 예외 프로젝트는 그대로
+  assert.equal(toLegacy("프로젝트/hsol-info/hsol-info.md"), "vault/objects/projects/hsol-info.md");
+});
+
+test("최상위 개념 폴더의 자기 이름 노트는 vault 객체가 아니다(정규화 무관)", () => {
+  assert.equal(toLegacy("뉴스룸/뉴스룸.md"), null);
+  assert.equal(toLegacy("사건/사건.md".normalize("NFD")), null);
+  assert.equal(toLegacy("인물/인물.md"), null);
+  assert.equal(toLegacy("뉴스룸/toss-join-2018.md"), "vault/objects/news-articles/toss-join-2018.md");
   assert.equal(toLegacy("프로젝트/hsol-info/hsol-info.md"), "vault/objects/projects/hsol-info.md");
 });

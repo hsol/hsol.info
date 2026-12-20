@@ -35,31 +35,35 @@ export async function openOneDrive() {
     return stdout;
   }
 
-  // OneDrive 경로 조회는 유니코드 정규화를 구분한다. 맥에서 만든 이름은 NFD, 코드의 경로는 NFC 라서
-  // `od:사건` 처럼 넘기면 실제 폴더가 NFD 일 때 directory not found 가 난다. 구간마다 부모 목록에서 실제 이름을 찾는다.
-  const listings = new Map();
-  function names(dir) {
-    if (!listings.has(dir)) {
-      listings.set(
-        dir,
-        rclone(["lsf", "--max-depth", "1", `od:${dir}`]).then(
-          (out) => out.split("\n").filter(Boolean).map((n) => n.replace(/\/$/, "")),
-          () => [],
-        ),
-      );
+  // OneDrive 는 이름의 유니코드 정규화를 구분한다. 맥에서 만든 폴더는 NFD(자모 분리)로 올라가기도 해서
+  // (2026-11-21 개념 폴더 재정리 때 사건/, 인물/, 조직/, 프로젝트/ 등이 NFD 로 다시 생겼다) 코드가 쓰는 NFC 경로로는
+  // "directory not found" 가 난다. resolve() 가 경로를 한 칸씩 부모 목록과 NFC 로 맞춰 서버의 실제 이름으로 바꾼다.
+  // 없는 칸부터는 받은 그대로 둔다(새로 만들 경로).
+  const listCache = new Map();
+  async function childNames(parent) {
+    if (!listCache.has(parent)) {
+      const p = rclone(["lsjson", "--max-depth", "1", "--no-modtime", "--no-mimetype", `od:${parent}`])
+        .then((raw) => JSON.parse(raw).map((i) => i.Name))
+        .catch(() => null);
+      listCache.set(parent, p);
     }
-    return listings.get(dir);
+    return listCache.get(parent);
   }
-
-  /** 논리 경로를 OneDrive 에 실제로 있는 이름 형태(NFC/NFD)로. 못 찾은 구간은 그대로 둔다. 끝의 '/' 는 유지한다. */
-  async function resolve(p) {
+  async function resolve(odPath) {
+    const segs = odPath.split("/").filter(Boolean);
     const out = [];
-    for (const seg of p.split("/").filter(Boolean)) {
-      const want = seg.normalize("NFC");
-      const hit = (await names(out.join("/"))).find((n) => n.normalize("NFC") === want);
-      out.push(hit ?? seg);
+    for (let i = 0; i < segs.length; i++) {
+      const names = await childNames(out.join("/"));
+      const want = segs[i].normalize("NFC");
+      const hit = names?.find((n) => n === segs[i]) ?? names?.find((n) => n.normalize("NFC") === want);
+      if (!hit) return [...out, ...segs.slice(i)].join("/");
+      out.push(hit);
     }
-    return out.join("/") + (p.endsWith("/") ? "/" : "");
+    return out.join("/");
+  }
+  /** rclone 인자로 쓸 `od:<서버 실제 경로>`. */
+  async function remote(odPath) {
+    return `od:${await resolve(odPath)}`;
   }
 
   async function close() {
@@ -76,5 +80,5 @@ export async function openOneDrive() {
     }
   }
 
-  return { conf, sql, rclone, resolve, close };
+  return { conf, sql, rclone, resolve, remote, close };
 }
